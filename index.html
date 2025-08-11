@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>생물 분류체계 마인드맵 (한·영 병기 + 예시 툴팁)</title>
+<style>
+  :root{
+    --bg: #f6f9fc;
+    --card: #ffffff;
+    --line: #9db7d0;
+    --text: #0f172a;
+    --muted:#475569;
+    --accent:#2563eb;
+    --chip:#e0ecff;
+    --shadow: 0 6px 20px rgba(15,23,42,.08);
+    --radius: 16px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    color:var(--text); background:linear-gradient(180deg,#f8fbff, #eef5ff 40%, #f6f9fc);
+  }
+  header{
+    position:sticky; top:0; z-index:3; backdrop-filter: blur(6px);
+    background:rgba(255,255,255,.7); border-bottom:1px solid #e6eef8;
+  }
+  .wrap{max-width:1200px; margin:0 auto; padding:20px 16px;}
+  h1{margin:.2rem 0 .4rem; font-size:clamp(20px,3.6vw,28px);}
+  .sub{color:var(--muted); font-size:14px}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+  .btn{
+    appearance:none; border:1px solid #cfe0ff; background:#fff; padding:10px 14px; border-radius:12px;
+    cursor:pointer; font-weight:600; box-shadow:var(--shadow); transition:.2s transform;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .legend{
+    margin:12px 0 20px; padding:12px 14px; background:var(--card); border:1px solid #e6eef8; border-radius:12px; box-shadow:var(--shadow);
+    font-size:14px; color:#334155;
+  }
+
+  /* --------- Mindmap Tree --------- */
+  .canvas{
+    position:relative; background:var(--card); border:1px solid #e6eef8; border-radius:var(--radius);
+    padding:20px; box-shadow:var(--shadow); overflow:auto; min-height:60vh;
+  }
+
+  .tree, .tree ul{position:relative; margin:0; padding-left:22px}
+  .tree ul::before{
+    content:""; position:absolute; top:0; left:9px; width:2px; height:100%;
+    background: linear-gradient(var(--line), var(--line)) left/2px 100% no-repeat;
+    opacity:.7;
+  }
+  .tree > li::before{display:none}
+  .tree li{
+    list-style:none; position:relative; padding:8px 0 8px 0;
+  }
+  .tree li::before{
+    content:""; position:absolute; top:24px; left:9px; width:18px; height:2px; background:var(--line); opacity:.7;
+  }
+
+  details{display:block}
+  summary{list-style:none; cursor:pointer}
+  summary::-webkit-details-marker{display:none}
+
+  .node{
+    display:inline-flex; align-items:center; gap:.5rem; max-width:100%;
+    background:#fff; border:1px solid #dbe8ff; border-radius:14px; padding:10px 12px;
+    box-shadow:var(--shadow);
+  }
+  .node .label{
+    display:flex; flex-wrap:wrap; gap:.35rem;
+    font-weight:700; line-height:1.15;
+  }
+  .rank{font-size:12px; color:#475569; background:#f1f5ff; border:1px solid #dbe8ff; padding:2px 8px; border-radius:999px}
+  .name{font-size:15px}
+  .en{font-size:12px; color:#6b7280}
+  .chip{
+    margin-left:auto; font-size:12px; color:#1e40af; background:var(--chip); border:1px solid #cfe0ff; border-radius:999px; padding:3px 8px;
+  }
+
+  /* open indicator */
+  .caret{
+    width:10px; height:10px; margin-right:4px; border-right:2px solid #6b8bb6; border-bottom:2px solid #6b8bb6;
+    transform:rotate(-45deg); transition:.2s;
+  }
+  details[open] > summary .caret{transform:rotate(45deg)}
+
+  /* Tooltip */
+  .tooltip{
+    position:fixed; z-index:50; pointer-events:none; transform:translate(-50%, calc(-100% - 14px));
+    background:#0f172a; color:#fff; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.35; max-width:280px; box-shadow:0 10px 30px rgba(2,6,23,.35);
+    opacity:0; transition:opacity .12s ease, transform .12s ease;
+  }
+  .tooltip[data-show="1"]{opacity:1}
+  .tooltip::after{
+    content:""; position:absolute; left:50%; bottom:-8px; transform:translateX(-50%) rotate(45deg);
+    width:14px; height:14px; background:#0f172a;
+  }
+  .tooltip b{color:#93c5fd}
+  .kbd{font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; background:#0b1220; border:1px solid #1e2a44; border-radius:6px; padding:1px 6px; color:#c7d2fe}
+
+  /* Responsive: slim lines on small screens */
+  @media (max-width:640px){
+    .tree ul::before{left:7px}
+    .tree li::before{left:7px; width:14px}
+    .node{padding:9px 10px}
+    .name{font-size:14px}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>생물 분류체계 마인드맵 <span class="sub">/ Biological Classification Mind Map</span></h1>
+      <div class="toolbar">
+        <button class="btn" id="expandAll">모두 펼치기</button>
+        <button class="btn" id="collapseAll">모두 접기</button>
+        <button class="btn" id="hint">사용법</button>
+      </div>
+      <div class="legend">
+        • 노드에 <b>마우스를 올리면</b> 예시 생물이 보입니다. (터치 환경: 노드를 <b>한 번 탭</b>하면 2초간 표시)<br/>
+        • 계층은 <b>역(Domain) → 계(Kingdom) → 문(Phylum) → 강(Class) → 목(Order) → 과(Family) → 속(Genus) → 종(Species)</b> 순서입니다.
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="canvas" id="map">
+      <ul class="tree">
+        <li>
+          <details open>
+            <summary class="node" data-examples="분류(rank)|생물분류체계(전체)|예시는 하위 노드를 살펴보세요.">
+              <span class="caret"></span>
+              <span class="label">
+                <span class="rank">루트</span>
+                <span class="name">생물 분류체계</span>
+                <span class="en">(Biological Classification)</span>
+              </span>
+              <span class="chip">개요</span>
+            </summary>
+            <ul>
+              <!-- Domain -->
+              <li>
+                <details open>
+                  <summary class="node" data-examples="예시|진핵생물(Eukarya)|사람(Homo sapiens), 벼(Oryza sativa)">
+                    <span class="caret"></span>
+                    <span class="label">
+                      <span class="rank">역</span>
+                      <span class="name">진핵생물역</span>
+                      <span class="en">(Domain: Eukarya)</span>
+                    </span>
+                    <span class="chip">핵막 有</span>
+                  </summary>
+                  <ul>
+                    <!-- Kingdoms of Eukarya -->
+                    <li>
+                      <details open>
+                        <summary class="node" data-examples="예시|동물계(Animalia)|사람(Homo sapiens), 제비(Hirundo rustica)">
+                          <span class="caret"></span>
+                          <span class="label">
+                            <span class="rank">계</span>
+                            <span class="name">동물계</span>
+                            <span class="en">(Kingdom: Animalia)</span>
+                          </span>
+                          <span class="chip">이동·섭식</span>
+                        </summary>
+                        <ul>
+                          <li>
+                            <details>
+                              <summary class="node" data-examples="예시|척삭동물문(Chordata)|고래(Balaenoptera), 붕어(Carassius)">
+                                <span class="caret"></span>
+                                <span class="label">
+                                  <span class="rank">문</span>
+                                  <span class="name">척삭동물문</span>
+                                  <span class="en">(Phylum: Chordata)</span>
+                                </span>
+                                <span class="chip">척삭</span>
+                              </summary>
+                              <ul>
+                                <li>
+                                  <details>
+                                    <summary class="node" data-examples="예시|포유강(Mammalia)|고양이(Felis catus), 박쥐(Chiroptera)">
+                                      <span class="caret"></span>
+                                      <span class="label">
+                                        <span class="rank">강</span>
+                                        <span class="name">포유강</span>
+                                        <span class="en">(Class: Mammalia)</span>
+                                      </span>
+                                      <span class="chip">젖먹이</span>
+                                    </summary>
+                                    <ul>
+                                      <li>
+                                        <details>
+                                          <summary class="node" data-examples="예시|영장목(Primates)|사람(Homo), 긴팔원숭이(Hylobates)">
+                                            <span class="caret"></span>
+                                            <span class="label">
+                                              <span class="rank">목</span>
+                                              <span class="name">영장목</span>
+                                              <span class="en">(Order: Primates)</span>
+                                            </span>
+                                            <span class="chip">앞을 보는 눈</span>
+                                          </summary>
+                                          <ul>
+                                            <li>
+                                              <details>
+                                                <summary class="node" data-examples="예시|사람과(Hominidae)|사람(Homo), 침팬지(Pan)">
+                                                  <span class="caret"></span>
+                                                  <span class="label">
+                                                    <span class="rank">과</span>
+                                                    <span class="name">사람과</span>
+                                                    <span class="en">(Family: Hominidae)</span>
+                                                  </span>
+                                                  <span class="chip">대형 영장류</span>
+                                                </summary>
+                                                <ul>
+                                                  <li>
+                                                    <details>
+                                                      <summary class="node" data-examples="예시|사람속(Homo)|현생인류(H. sapiens), 네안데르탈인(H. neanderthalensis)">
+                                                        <span class="caret"></span>
+                                                        <span class="label">
+                                                          <span class="rank">속</span>
+                                                          <span class="name">사람속</span>
+                                                          <span class="en">(Genus: Homo)</span>
+                                                        </span>
+                                                        <span class="chip">Homo</span>
+                                                      </summary>
+                                                      <ul>
+                                                        <li>
+                                                          <div class="node" data-examples="예시|종(Species)|현생인류: Homo sapiens">
+                                                            <span class="label">
+                                                              <span class="rank">종</span>
+                                                              <span class="name">현생인류</span>
+                                                              <span class="en">(Species: Homo sapiens)</span>
+                                                            </span>
+                                                            <span class="chip">우리</span>
+                                                          </div>
+                                                        </li>
+                                                      </ul>
+                                                    </details>
+                                                  </li>
+                                                </ul>
+                                              </details>
+                                            </li>
+                                          </ul>
+                                        </details>
+                                      </li>
+                                    </ul>
+                                  </details>
+                                </li>
+                                <li>
+                                  <details>
+                                    <summary class="node" data-examples="예시|조강(Aves)|참새(Passer domesticus), 펭귄(Spheniscidae)">
+                                      <span class="caret"></span>
+                                      <span class="label">
+                                        <span class="rank">강</span>
+                                        <span class="name">조강</span>
+                                        <span class="en">(Class: Aves)</span>
+                                      </span>
+                                      <span class="chip">깃털</span>
+                                    </summary>
+                                  </details>
+                                </li>
+                                <li>
+                                  <details>
+                                    <summary class="node" data-examples="예시|조기어강(Actinopterygii)|금붕어(Carassius auratus), 송사리(Oryzias latipes)">
+                                      <span class="caret"></span>
+                                      <span class="label">
+                                        <span class="rank">강</span>
+                                        <span class="name">조기어강</span>
+                                        <span class="en">(Class: Actinopterygii)</span>
+                                      </span>
+                                      <span class="chip">대부분의 물고기</span>
+                                    </summary>
+                                  </details>
+                                </li>
+                              </ul>
+                            </details>
+                          </li>
+
+                          <li>
+                            <details>
+                              <summary class="node" data-examples="예시|절지동물문(Arthropoda)|사마귀(Mantis), 게(Callinectes)">
+                                <span class="caret"></span>
+                                <span class="label">
+                                  <span class="rank">문</span>
+                                  <span class="name">절지동물문</span>
+                                  <span class="en">(Phylum: Arthropoda)</span>
+                                </span>
+                                <span class="chip">외골격</span>
+                              </summary>
+                            </details>
+                          </li>
+
+                          <li>
+                            <details>
+                              <summary class="node" data-examples="예시|연체동물문(Mollusca)|문어(Octopus), 조개(Bivalvia)">
+                                <span class="caret"></span>
+                                <span class="label">
+                                  <span class="rank">문</span>
+                                  <span class="name">연체동물문</span>
+                                  <span class="en">(Phylum: Mollusca)</span>
+                                </span>
+                                <span class="chip">연한 몸</span>
+                              </summary>
+                            </details>
+                          </li>
+                        </ul>
+                      </details>
+                    </li>
+
+                    <li>
+                      <details open>
+                        <summary class="node" data-examples="예시|식물계(Plantae)|소나무(Pinus), 벼(Oryza sativa)">
+                          <span class="caret"></span>
+                          <span class="label">
+                            <span class="rank">계</span>
+                            <span class="name">식물계</span>
+                            <span class="en">(Kingdom: Plantae)</span>
+                          </span>
+                          <span class="chip">광합성</span>
+                        </summary>
+                        <ul>
+                          <li>
+                            <details>
+                              <summary class="node" data-examples="예시|속씨식물문(Angiosperms)|장미(Rosa), 해바라기(Helianthus)">
+                                <span class="caret"></span>
+                                <span class="label">
+                                  <span class="rank">문</span>
+                                  <span class="name">속씨식물문</span>
+                                  <span class="en">(Phylum: Angiosperms)</span>
+                                </span>
+                                <span class="chip">꽃·열매</span>
+                              </summary>
+                              <ul>
+                                <li>
+                                  <details>
+                                    <summary class="node" data-examples="예시|단자엽강(Monocots)|벼(Oryza), 백합(Lilium)">
+                                      <span class="caret"></span>
+                                      <span class="label">
+                                        <span class="rank">강</span>
+                                        <span class="name">단자엽강</span>
+                                        <span class="en">(Class: Monocots)</span>
+                                      </span>
+                                      <span class="chip">외떡잎</span>
+                                    </summary>
+                                    <ul>
+                                      <li>
+                                        <details>
+                                          <summary class="node" data-examples="예시|벼목(Poales)|벼과(Poaceae) 중심">
+                                            <span class="caret"></span>
+                                            <span class="label">
+                                              <span class="rank">목</span>
+                                              <span class="name">벼목</span>
+                                              <span class="en">(Order: Poales)</span>
+                                            </span>
+                                            <span class="chip">화본과</span>
+                                          </summary>
+                                          <ul>
+                                            <li>
+                                              <details>
+                                                <summary class="node" data-examples="예시|벼과(Poaceae)|벼(Oryza), 밀(Triticum)">
+                                                  <span class="caret"></span>
+                                                  <span class="label">
+                                                    <span class="rank">과</span>
+                                                    <span class="name">벼과</span>
+                                                    <span class="en">(Family: Poaceae)</span>
+                                                  </span>
+                                                  <span class="chip">곡류</span>
+                                                </summary>
+                                                <ul>
+                                                  <li>
+                                                    <details>
+                                                      <summary class="node" data-examples="예시|벼속(Oryza)|벼(Oryza sativa)">
+                                                        <span class="caret"></span>
+                                                        <span class="label">
+                                                          <span class="rank">속</span>
+                                                          <span class="name">벼속</span>
+                                                          <span class="en">(Genus: Oryza)</span>
+                                                        </span>
+                                                        <span class="chip">Oryza</span>
+                                                      </summary>
+                                                      <ul>
+                                                        <li>
+                                                          <div class="node" data-examples="예시|종(Species)|벼: Oryza sativa">
+                                                            <span class="label">
+                                                              <span class="rank">종</span>
+                                                              <span class="name">벼</span>
+                                                              <span class="en">(Species: Oryza sativa)</span>
+                                                            </span>
+                                                            <span class="chip">주요 작물</span>
+                                                          </div>
+                                                        </li>
+                                                      </ul>
+                                                    </details>
+                                                  </li>
+                                                </ul>
+                                              </details>
+                                            </li>
+                                          </ul>
+                                        </details>
+                                      </li>
+                                    </ul>
+                                  </details>
+                                </li>
+                                <li>
+                                  <details>
+                                    <summary class="node" data-examples="예시|겉씨식물문(Gymnosperms)|소나무(Pinus), 은행(Ginkgo)">
+                                      <span class="caret"></span>
+                                      <span class="label">
+                                        <span class="rank">문</span>
+                                        <span class="name">겉씨식물문</span>
+                                        <span class="en">(Phylum: Gymnosperms)</span>
+                                      </span>
+                                      <span class="chip">씨가 겉</span>
+                                    </summary>
+                                  </details>
+                                </li>
+                                <li>
+                                  <details>
+                                    <summary class="node" data-examples="예시|선태식물문(Bryophyta)|이끼(Moss), 솔이끼(Polytrichum)">
+                                      <span class="caret"></span>
+                                      <span class="label">
+                                        <span class="rank">문</span>
+                                        <span class="name">선태식물문</span>
+                                        <span class="en">(Phylum: Bryophyta)</span>
+                                      </span>
+                                      <span class="chip">관다발 없음</span>
+                                    </summary>
+                                  </details>
+                                </li>
+                              </ul>
+                            </details>
+                          </li>
+                        </ul>
+                      </details>
+                    </li>
+
+                    <li>
+                      <details open>
+                        <summary class="node" data-examples="예시|균계(Fungi)|표고버섯(Lentinula edodes), 누룩곰팡이(Aspergillus oryzae)">
+                          <span class="caret"></span>
+                          <span class="label">
+                            <span class="rank">계</span>
+                            <span class="name">균계</span>
+                            <span class="en">(Kingdom: Fungi)</span>
+                          </span>
+                          <span class="chip">흡수 영양</span>
+                        </summary>
+                        <ul>
+                          <li>
+                            <div class="node" data-examples="예시|담자균문(Basidiomycota)|양송이(Agaricus), 광대버섯(Amanita)">
+                              <span class="label">
+                                <span class="rank">문</span>
+                                <span class="name">담자균문</span>
+                                <span class="en">(Phylum: Basidiomycota)</span>
+                              </span>
+                              <span class="chip">버섯류</span>
+                            </div>
+                          </li>
+                          <li>
+                            <div class="node" data-examples="예시|자낭균문(Ascomycota)|효모(Saccharomyces), 곰팡이(Penicillium)">
+                              <span class="label">
+                                <span class="rank">문</span>
+                                <span class="name">자낭균문</span>
+                                <span class="en">(Phylum: Ascomycota)</span>
+                              </span>
+                              <span class="chip">효모·곰팡이</span>
+                            </div>
+                          </li>
+                        </ul>
+                      </details>
+                    </li>
+
+                    <li>
+                      <details>
+                        <summary class="node" data-examples="예시|원생생물계(Protista)|아메바(Amoeba), 말라리아원충(Plasmodium)">
+                          <span class="caret"></span>
+                          <span class="label">
+                            <span class="rank">계</span>
+                            <span class="name">원생생물계</span>
+                            <span class="en">(Kingdom: Protista)</span>
+                          </span>
+                          <span class="chip">단세포 多</span>
+                        </summary>
+                        <ul>
+                          <li>
+                            <div class="node" data-examples="예시|규조문(Bacillariophyta)|규조(Diatoms)">
+                              <span class="label">
+                                <span class="rank">문</span>
+                                <span class="name">규조문</span>
+                                <span class="en">(Phylum: Bacillariophyta)</span>
+                              </span>
+                              <span class="chip">규산 껍질</span>
+                            </div>
+                          </li>
+                          <li>
+                            <div class="node" data-examples="예시|와편모충문(Dinoflagellata)|야광충(Noctiluca), 적조 유발 종">
+                              <span class="label">
+                                <span class="rank">문</span>
+                                <span class="name">와편모충문</span>
+                                <span class="en">(Phylum: Dinoflagellata)</span>
+                              </span>
+                              <span class="chip">편모</span>
+                            </div>
+                          </li>
+                        </ul>
+                      </details>
+                    </li>
+                  </ul>
+                </details>
+              </li>
+
+              <!-- Other Domains -->
+              <li>
+                <div class="node" data-examples="예시|세균역(Bacteria)|대장균(Escherichia coli), 유산균(Lactobacillus)">
+                  <span class="label">
+                    <span class="rank">역</span>
+                    <span class="name">세균역</span>
+                    <span class="en">(Domain: Bacteria)</span>
+                  </span>
+                  <span class="chip">원핵</span>
+                </div>
+              </li>
+              <li>
+                <div class="node" data-examples="예시|고세균역(Archaea)|메탄생성균(Methanogens), 호염균(Halobacteria)">
+                  <span class="label">
+                    <span class="rank">역</span>
+                    <span class="name">고세균역</span>
+                    <span class="en">(Domain: Archaea)</span>
+                  </span>
+                  <span class="chip">극한 환경</span>
+                </div>
+              </li>
+            </ul>
+          </details>
+        </li>
+      </ul>
+      <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
+    </section>
+  </main>
+
+<script>
+(function(){
+  const tip = document.getElementById('tooltip');
+  let activeNode = null, hideTimer = null;
+
+  function parseExamples(text){
+    // expects "섹션|제목|항목1, 항목2"
+    const parts = (text||"").split("|");
+    if(parts.length < 3) return text;
+    const [section, title, items] = parts;
+    const list = items.split(",").map(s => s.trim()).filter(Boolean);
+    return `<b>${title}</b><br>• ${list.join("<br>• ")}`;
+  }
+
+  function showTooltip(node, x, y){
+    const ex = node.getAttribute('data-examples');
+    if(!ex) return;
+    tip.innerHTML = parseExamples(ex);
+    tip.dataset.show = "1";
+    tip.setAttribute('aria-hidden','false');
+    positionTooltip(x, y);
+  }
+  function hideTooltip(){
+    tip.dataset.show = "0";
+    tip.setAttribute('aria-hidden','true');
+  }
+  function positionTooltip(x, y){
+    // keep within viewport horizontally
+    const padding = 12;
+    const rect = tip.getBoundingClientRect();
+    let left = x, top = y;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if(left - rect.width/2 < padding) left = rect.width/2 + padding;
+    if(left + rect.width/2 > vw - padding) left = vw - rect.width/2 - padding;
+    if(top - rect.height - 24 < padding) top = rect.height + 40; // if near top, push down a bit
+    tip.style.left = left + "px";
+    tip.style.top  = top + "px";
+  }
+
+  // Hover tracking
+  document.addEventListener('mousemove', (e)=>{
+    if(activeNode){
+      positionTooltip(e.clientX, e.clientY);
+    }
+  });
+  document.addEventListener('mouseover', (e)=>{
+    const node = e.target.closest('.node');
+    if(!node) return;
+    activeNode = node;
+    showTooltip(node, e.clientX, e.clientY);
+    if(hideTimer){ clearTimeout(hideTimer); hideTimer = null; }
+  });
+  document.addEventListener('mouseout', (e)=>{
+    if(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.node') === activeNode) return;
+    activeNode = null;
+    hideTooltip();
+  });
+
+  // Keyboard/Focus accessibility
+  document.querySelectorAll('.node').forEach(n=> n.setAttribute('tabindex','0'));
+  document.addEventListener('focusin', (e)=>{
+    const node = e.target.closest('.node');
+    if(!node) return;
+    const rect = node.getBoundingClientRect();
+    activeNode = node;
+    showTooltip(node, rect.left + rect.width/2, rect.top - 8);
+  });
+  document.addEventListener('focusout', (e)=>{
+    if(!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.node')){
+      activeNode = null; hideTooltip();
+    }
+  });
+
+  // Touch: tap to show for 2s
+  document.addEventListener('click', (e)=>{
+    const node = e.target.closest('.node');
+    if(!node) return;
+    const r = node.getBoundingClientRect();
+    activeNode = node;
+    showTooltip(node, r.left + r.width/2, r.top - 8);
+    if(hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(()=>{ if(activeNode===node){ activeNode=null; hideTooltip(); } }, 2000);
+  });
+
+  // Expand / Collapse All
+  const expandAll = document.getElementById('expandAll');
+  const collapseAll = document.getElementById('collapseAll');
+  expandAll.addEventListener('click', ()=>{
+    document.querySelectorAll('#map details').forEach(d=> d.open = true);
+  });
+  collapseAll.addEventListener('click', ()=>{
+    document.querySelectorAll('#map details').forEach(d=> d.open = false);
+  });
+
+  // Hint
+  document.getElementById('hint').addEventListener('click', ()=>{
+    const rect = document.querySelector('.node').getBoundingClientRect();
+    showTooltip(document.querySelector('.node'), rect.left + rect.width/2, rect.top - 8);
+    if(hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(()=> hideTooltip(), 2000);
+  });
+})();
+</script>
+</body>
+</html>
